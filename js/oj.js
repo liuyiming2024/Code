@@ -25,7 +25,23 @@
       { id: '50', name: 'GNU C11' }, { id: '31', name: 'Python 3' }] }
   ];
 
-  var PROXY = (Code.SUPABASE_URL || '') + '/functions/v1/oj-proxy';
+  /* ---------- 后端地址：和账号/云盘同一个项目 ----------
+     这里曾经写死读 `Code.SUPABASE_URL`，而全仓库**从没人给它赋过值** ——
+     于是 PROXY 变成相对路径 /functions/v1/oj-proxy，落到 github.io 根下 404，
+     apikey 也是空串：UI、凭据加密、两个 Edge Function、三份 SQL 全写了，
+     前端到后端的这根线却从来没接上。
+     现在统一从 cloud.js 取（用户在「设置」里改后端时这里也跟着走），
+     仍保留 Code.SUPABASE_URL / SUPABASE_KEY 作为外部注入的覆盖口。 */
+  function baseUrl() {
+    try { if (Code.cloud && Code.cloud.endpoint) return Code.cloud.endpoint() || ''; } catch (e) { }
+    return Code.SUPABASE_URL || '';
+  }
+  function apiKey() {
+    try { if (Code.cloud && Code.cloud.apiKey) return Code.cloud.apiKey() || ''; } catch (e) { }
+    return Code.SUPABASE_KEY || '';
+  }
+  function fnUrl(name) { var b = baseUrl(); return b ? b + '/functions/v1/' + name : ''; }
+
 
   /* ⚠⚠ 统一令牌来源（红队 R3-01 / R4-03）
      ------------------------------------------------------------
@@ -54,11 +70,11 @@
   function authHeaders(extra) {
     var h = {
       'content-type': 'application/json',
-      'apikey': Code.SUPABASE_KEY || ''
+      'apikey': apiKey()
     };
     var t = userToken();
     if (t) { h['x-session'] = t; h['authorization'] = 'Bearer ' + t; }
-    else { h['authorization'] = 'Bearer ' + (Code.SUPABASE_KEY || ''); }
+    else { h['authorization'] = 'Bearer ' + apiKey(); }
     if (extra) for (var k in extra) h[k] = extra[k];
     return h;
   }
@@ -224,7 +240,7 @@
      由转发函数解密后拿去提交。
      ============================================================ */
   function serverGet(oj) {
-    var url = (Code.SUPABASE_URL || '') + '/functions/v1/oj-cred';
+    var url = fnUrl('oj-cred');
     return fetch(url, {
       method: 'POST',
       headers: authHeaders(),
@@ -239,7 +255,7 @@
   /* 发明文给服务端、由服务端加密后落盘。
      这一档的性质就是这样（服务端能解密），界面上已写明。 */
   function serverSet(oj, plain) {
-    var url = (Code.SUPABASE_URL || '') + '/functions/v1/oj-cred';
+    var url = fnUrl('oj-cred');
     return fetch(url, {
       method: 'POST',
       headers: authHeaders(),
@@ -354,11 +370,22 @@
     return;
 
     function post() {
-    fetch(PROXY, {
+    /* index.html 里 oj.js 先于 cloud.js 加载，所以地址必须到用时才算，
+       不能在模块加载时存进常量 —— 那时 Code.cloud 还没挂上来。 */
+    var proxy = fnUrl('oj-proxy');
+    if (!proxy) {
+      say('bad', '还没配上后端地址，代提交用不了；你的代码**没有**被提交。'); return;
+    }
+    fetch(proxy, {
       method: 'POST',
       headers: authHeaders(),
       body: JSON.stringify({ oj: state.oj, pid: state.pid, code: code, lang: state.lang, cred: state.cred })
-    }).then(function (r) { return r.json(); }).then(function (j) {
+    }).then(function (r) {
+      /* 服务没部署时返回的是 404 的 HTML 页面，直接 r.json() 会抛
+         "Unexpected token <" —— 用户看不出是没部署还是判题挂了。 */
+      if (!r.ok) throw new Error('提交服务不可达（HTTP ' + r.status + '，可能还没部署 oj-proxy）');
+      return r.json();
+    }).then(function (j) {
       if (!j.ok) return say('bad', j.error || '提交失败');
       var v = j.verdict || 'UNKNOWN';
       var cls = v === 'AC' ? 'ok' : (v === 'UNKNOWN' ? 'warn' : 'bad');

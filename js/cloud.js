@@ -395,7 +395,10 @@
     token: token, uid: uid, setSession: setSession, dropSession: dropSession, syncOptOut: syncOptOut,
     isSharedSession: isSharedSession,
     rpc: rpc,
-    /* 给设置面板显示用 */
-    endpoint: function () { loadCfg(); return url; }
+    /* 给设置面板显示用；endpoint / apiKey 也是 oj.js 找 Edge Function 的入口。
+       apiKey 返回的是 publishable key（按设计公开），不是 service_role：
+       服务端函数自己会拿 x-session 验人，前端给不出也不该给高权限 key。 */
+    endpoint: function () { loadCfg(); return url; },
+    apiKey: function () { loadCfg(); return key; }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

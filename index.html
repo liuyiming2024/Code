@@ -364,9 +364,11 @@
       <div class="panel-body" id="panel-output"></div>
       <div class="panel-body hidden" id="panel-console"></div>
       <!-- 判题：拿样例一组一组验证。
-           为什么不显示"提交到 OJ"：见 js/judge.js 文件头 ——
-           爬题与代提交涉及反爬对抗与平台条款，且要存用户的 OJ 密码；
-           本项目是纯前端无后端，本来没有任何值得偷的东西。 -->
+           本地判题是默认项；下面另有「远程代提交」面板，但需主动勾选
+           「我已知悉风险」、自己填 cookie、且转发函数已部署才会真提交。
+           凭据只留在这台浏览器，转发服务无状态、不落库（见 docs/做题平台.md）。
+           早先那句「没有服务端」是旧口径：账号、云盘、代提交如今都走
+           同一个 Supabase 项目，只是编辑与判题本身仍然断网可用。 -->
       <div class="panel-body hidden" id="panel-judge">
         <div class="judge-head">
           <span>本地判题 —— 把题目的样例填进来，逐组比对</span>

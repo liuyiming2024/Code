@@ -16,6 +16,7 @@ import java.util.zip.ZipOutputStream
  *
  * 规则：
  *   · 所有路径先过 PathNorm.norm，非法一律拒绝，不截断后写入
+ *   · 写入失败不能吞：路径非法或写盘异常都返回 false，不静默当成功
  *   · 导入不清空原目录 —— 清完再失败会连用户原来的文件一起丢
  *   · ZIP 条目名是别人给的，必须逐条校验（Zip Slip）
  */
@@ -40,11 +41,16 @@ class FileStore(context: Context) {
         return try { f.readText() } catch (e: Exception) { "" }
     }
 
-    fun write(p: String, text: String) {
-        val f = resolve(p) ?: return
-        ensureRoot()
-        f.parentFile?.mkdirs()
-        f.writeText(text)
+    /* 写入失败不能吞：返回 false 让调用方看得出没写成，
+       不把「路径非法 / 写盘异常」静默伪装成一次成功的保存。 */
+    fun write(p: String, text: String): Boolean {
+        val f = resolve(p) ?: return false
+        return try {
+            ensureRoot()
+            f.parentFile?.mkdirs()
+            f.writeText(text)
+            true
+        } catch (e: Exception) { false }
     }
 
     fun list(): List<String> {
